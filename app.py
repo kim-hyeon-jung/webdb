@@ -37,17 +37,42 @@ with app.app_context():
 def index():
     return render_template('index.html')
 
+@app.route('/favicon.ico')
+def favicon():
+    return '', 204
+
+@app.route('/healthz')
+def healthz():
+    return jsonify({'status': 'ok'}), 200
+
 @app.route('/api/products', methods=['POST'])
 def add_product():
-    data = request.jso
-    new_product = Product(
-        name=data['name'],
-        required_quantity=int(data['required_quantity']),
-        stock_quantity=int(data['stock_quantity'])
-    )
-    db.session.add(new_product)
-    db.session.commit()
-    return jsonify(new_product.to_dict()), 201
+    try:
+        data = request.get_json(silent=True) or {}
+        name = (data.get('name') or '').strip()
+        required = data.get('required_quantity')
+        stock = data.get('stock_quantity')
+
+        if not name:
+            return jsonify({'error': 'name required'}), 400
+        try:
+            required_i = int(required)
+            stock_i = int(stock)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid numbers'}), 400
+
+        new_product = Product(
+            name=name,
+            required_quantity=required_i,
+            stock_quantity=stock_i
+        )
+        db.session.add(new_product)
+        db.session.commit()
+        return jsonify(new_product.to_dict()), 201
+    except Exception as e:
+        db.session.rollback()
+        app.logger.exception('add_product failed')
+        return jsonify({'error': 'server_error'}), 500
 
 @app.route('/api/inventory/check', methods=['GET'])
 def check_inventory():
