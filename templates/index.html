@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>재고 관리 시스템</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f8f9fa; padding: 24px; }
+    .container { max-width: 900px; }
+    .card { box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    table thead th { white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 class="text-primary text-center mb-4">재고 관리 시스템</h1>
+
+    <div class="card mb-4">
+      <div class="card-header"><strong>제품 정보 입력</strong></div>
+      <div class="card-body">
+        <form id="productForm" class="row g-3">
+          <div class="col-md-5">
+            <label for="productName" class="form-label">품명</label>
+            <input type="text" id="productName" class="form-control" placeholder="예: ABC-123" required />
+          </div>
+          <div class="col-md-3">
+            <label for="requiredQuantity" class="form-label">소요량</label>
+            <input type="number" id="requiredQuantity" class="form-control" min="0" step="1" required />
+          </div>
+          <div class="col-md-3">
+            <label for="stockQuantity" class="form-label">재고량</label>
+            <input type="number" id="stockQuantity" class="form-control" min="0" step="1" required />
+          </div>
+          <div class="col-12 d-flex align-items-end gap-2">
+            <button type="submit" class="btn btn-primary">저장</button>
+            <button type="button" id="checkInventoryBtn" class="btn btn-success">재고 파악</button>
+          </div>
+        </form>
+        <div id="saveAlert" class="alert mt-3" role="alert" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div id="noDataAlert" class="alert alert-info" style="display:none;">
+      부족한 재고가 없습니다.
+    </div>
+
+    <div id="inventoryResult" class="card" style="display:none;">
+      <div class="card-header"><strong>부족 재고 목록</strong></div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-striped table-hover mb-0" id="resultTable">
+            <thead class="table-light">
+              <tr>
+                <th>품명</th>
+                <th>소요량</th>
+                <th>재고량</th>
+                <th>부족분(재고-소요)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('productForm');
+    const nameInput = document.getElementById('productName');
+    const requiredInput = document.getElementById('requiredQuantity');
+    const stockInput = document.getElementById('stockQuantity');
+    const saveAlert = document.getElementById('saveAlert');
+    const checkBtn = document.getElementById('checkInventoryBtn');
+    const resultCard = document.getElementById('inventoryResult');
+    const noDataAlert = document.getElementById('noDataAlert');
+    const resultBody = document.querySelector('#resultTable tbody');
+
+    function showAlert(type, message) {
+      saveAlert.className = `alert alert-${type}`;
+      saveAlert.textContent = message;
+      saveAlert.style.display = 'block';
+      setTimeout(() => { saveAlert.style.display = 'none'; }, 2000);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        name: nameInput.value.trim(),
+        required_quantity: parseInt(requiredInput.value, 10),
+        stock_quantity: parseInt(stockInput.value, 10)
+      };
+
+      if (!payload.name || isNaN(payload.required_quantity) || isNaN(payload.stock_quantity)) {
+        showAlert('danger', '입력 값을 확인하세요.');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/products', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('저장 실패');
+        await res.json();
+        form.reset();
+        showAlert('success', '저장되었습니다.');
+      } catch (err) {
+        console.error(err);
+        showAlert('danger', '저장 중 오류가 발생했습니다.');
+      }
+    });
+
+    checkBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/inventory/check');
+        if (!res.ok) throw new Error('조회 실패');
+        const data = await res.json();
+
+        resultBody.innerHTML = '';
+        if (!data || data.length === 0) {
+          resultCard.style.display = 'none';
+          noDataAlert.style.display = 'block';
+          return;
+        }
+
+        noDataAlert.style.display = 'none';
+        resultCard.style.display = 'block';
+
+        data.forEach(item => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${item.name}</td>
+            <td>${item.required_quantity}</td>
+            <td>${item.stock_quantity}</td>
+            <td class="text-danger">${item.shortage}</td>
+          `;
+          resultBody.appendChild(tr);
+        });
+      } catch (err) {
+        console.error(err);
+        noDataAlert.className = 'alert alert-danger';
+        noDataAlert.textContent = '재고 파악 중 오류가 발생했습니다.';
+        noDataAlert.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>
