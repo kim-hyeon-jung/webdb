@@ -5,8 +5,11 @@ import os
 
 app = Flask(__name__)
 database_url = os.getenv('DATABASE_URL')
-if database_url and database_url.startswith('postgres://'):
-    database_url = database_url.replace('postgres://', 'postgresql://', 1)
+if database_url:
+    if database_url.startswith('postgres://'):
+        database_url = database_url.replace('postgres://', 'postgresql+psycopg://', 1)
+    elif database_url.startswith('postgresql://'):
+        database_url = database_url.replace('postgresql://', 'postgresql+psycopg://', 1)
 app.config['SQLALCHEMY_DATABASE_URI'] = database_url or 'sqlite:///inventory.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
@@ -36,7 +39,7 @@ def index():
 
 @app.route('/api/products', methods=['POST'])
 def add_product():
-    data = request.json
+    data = request.jso
     new_product = Product(
         name=data['name'],
         required_quantity=int(data['required_quantity']),
